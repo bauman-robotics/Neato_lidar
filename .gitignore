@@ -1,0 +1,12 @@
+venv/
+__pycache__/
+*.pyc
+logs/*.log
+logs/*.out
+logs/*.pid
+data/*.csv
+data/shots/*.png
+data/fake_port.txt
+data/settings.json
+reports/*.png
+.token.json

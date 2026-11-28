@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Neato LIDAR — визуализация</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a;
+    --ink:#e6e9ef; --muted:#8b93a3; --accent:#3ddc97; --warn:#ffb020; --bad:#ff5d5d;
+    --blue:#4a90d9;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+       background:var(--bg);color:var(--ink);overflow-x:hidden}
+  header{display:flex;align-items:center;gap:12px;padding:9px 16px;flex-wrap:wrap;
+         border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:30}
+  h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.2px;white-space:nowrap}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--bad);flex:none}
+  .dot.on{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+  .dot.warn{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+  .pill{padding:3px 9px;border-radius:999px;font-size:12px;background:#232833;color:#9aa4b2;
+        font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pill.ok{background:#14532d;color:#b7f7c8}
+  .pill.warn{background:#5c4415;color:#ffd89b}
+  .pill.err{background:#5b1a1a;color:#f8b4b4}
+  .spacer{flex:1}
+  button{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);
+         border-radius:8px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+  button:hover{border-color:#3a4150;background:#232833}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.primary{background:#1d3a2f;border-color:#2f6b52;color:#bdf5dc}
+  button.danger{background:#3a1d1d;border-color:#6b2f2f;color:#ffd0d0}
+  button.ghost{background:transparent}
+  button.sm{padding:4px 9px;font-size:12px;border-radius:7px}
+  input,select{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);
+               border-radius:7px;padding:6px 9px;min-width:0}
+  input[type=range]{padding:0;background:transparent;border:0;width:100%}
+  label{color:var(--muted);font-size:12px}
+  main{padding:12px 16px}
+  .wrap{display:grid;grid-template-columns:minmax(430px,1.2fr) minmax(340px,.9fr);
+        gap:14px;align-items:start}
+  @media(max-width:1080px){.wrap{grid-template-columns:1fr}}
+  .col{display:flex;flex-direction:column;gap:14px;min-width:0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+  .card h2{font-size:11px;margin:0 0 9px;color:var(--muted);font-weight:600;
+           text-transform:uppercase;letter-spacing:.7px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .row.tight{gap:6px}
+  .muted{color:var(--muted);font-size:12px}
+  .mono{font-variant-numeric:tabular-nums}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
+  .tile{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  .tile .k{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;
+           white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile .v{font-size:18px;font-variant-numeric:tabular-nums;margin-top:2px;line-height:1.15}
+  .tile .v small{font-size:11px;color:var(--muted)}
+  .tile.bad .v{color:var(--bad)}
+  .tile.ok .v{color:var(--accent)}
+  .tile.warn .v{color:var(--warn)}
+  .chart-card{display:flex;flex-direction:column;gap:8px;padding:10px}
+  .chart-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}
+  .chart-head select{padding:5px 8px;max-width:180px}
+  .chart-head input[type=range]{width:84px}
+  .chart-head .pill{padding:2px 8px;font-size:11.5px}
+  .chart-head .pill{background:#232833}
+  .canvas-box{position:relative;width:100%;height:calc(100vh - 232px);min-height:380px;
+              background:#0b0d11;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  @media(max-width:1080px){.canvas-box{height:min(70vh,620px)}}
+  canvas#view{display:block;width:100%;height:100%}
+  .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+           pointer-events:none;padding:20px;text-align:center}
+  .overlay .box{background:rgba(15,17,21,.86);border:1px solid var(--line);border-radius:10px;
+                padding:12px 16px;max-width:440px;font-size:13px;color:#c8d0da}
+  .overlay .box b{color:var(--warn)}
+  pre{margin:0;background:#0b0d11;border:1px solid var(--line);border-radius:8px;padding:9px;
+      min-height:56px;max-height:190px;overflow:auto;font:12px/1.5 ui-monospace,Menlo,monospace;
+      color:#b9c2d0;white-space:pre-wrap;word-break:break-word}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  td,th{text-align:left;padding:4px 6px;border-bottom:1px solid #242a33;vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.4px}
+  a{color:#7fb2ff;text-decoration:none}
+  a:hover{text-decoration:underline}
+  .scrolly{max-height:210px;overflow:auto}
+  /* ---------- выбор порта ---------- */
+  #picker{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
+          background:radial-gradient(1200px 600px at 50% 0%,#1a2030 0%,#0b0d11 70%);padding:24px;overflow:auto}
+  #picker.hidden{display:none}
+  .picker-card{width:min(760px,100%);background:var(--panel);border:1px solid var(--line);
+               border-radius:14px;padding:20px 22px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  .picker-card h2{font-size:16px;margin:0 0 4px;text-transform:none;letter-spacing:0;
+                  color:var(--ink);font-weight:600}
+  .plist{margin:14px 0;display:flex;flex-direction:column;gap:8px;max-height:44vh;overflow:auto}
+  .pitem{display:flex;align-items:center;gap:11px;padding:10px 12px;border:1px solid var(--line);
+         border-radius:9px;background:var(--panel2);cursor:pointer}
+  .pitem:hover{border-color:#3a4150}
+  .pitem.sel{border-color:#2f6b52;background:#16281f;box-shadow:0 0 0 1px #2f6b52 inset}
+  .pitem .dev{font:600 14px/1.3 ui-monospace,monospace}
+  .pitem .meta{font-size:12px;color:var(--muted);margin-top:2px}
+  .pitem .tag{font-size:11px;padding:2px 7px;border-radius:999px;background:#232833;color:#9aa4b2}
+  .pitem .tag.bad{background:#5b1a1a;color:#f8b4b4}
+  .pitem .tag.ok{background:#14532d;color:#b7f7c8}
+  .hint{font-size:12px;color:var(--muted);line-height:1.5}
+  .kv{display:flex;justify-content:space-between;gap:10px;padding:2px 0;font-size:12.5px;
+      border-bottom:1px dashed #242a33}
+  .kv span:first-child{color:var(--muted)}
+  .toast{position:fixed;right:16px;bottom:16px;z-index:80;display:flex;flex-direction:column;gap:8px}
+  .toast div{background:#1e222b;border:1px solid var(--line);border-left:3px solid var(--blue);
+             border-radius:8px;padding:8px 12px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.4);
+             max-width:380px}
+  .toast div.err{border-left-color:var(--bad)}
+  .toast div.ok{border-left-color:var(--accent)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .warnbox{background:#2a2114;border:1px solid #5c4415;border-radius:8px;padding:8px 10px;
+           font-size:12px;color:#ffd89b;line-height:1.45}
+</style>
+</head>
+<body>
+
+<header>
+  <span class="dot" id="dot"></span>
+  <h1>🛰 Neato LIDAR</h1>
+  <span class="pill" id="pill-port">порт: —</span>
+  <span class="pill" id="pill-state">состояние: —</span>
+  <span class="pill" id="pill-rpm">rpm: —</span>
+  <span class="pill" id="pill-pps">пакетов/с: —</span>
+  <span class="pill" id="pill-crc">crc: —</span>
+  <span class="pill" id="pill-fps">fps: —</span>
+  <span class="spacer"></span>
+  <button class="sm ghost" onclick="openPicker()">Порт…</button>
+  <button class="sm ghost" onclick="reconnect()">Переподключить</button>
+  <a class="pill" href="http://127.0.0.1:8091" target="_blank" title="супервизор: разрешения, аудит, запуск GUI">супервизор ↗</a>
+</header>
+
+<!-- ================= выбор порта при старте ================= -->
+<div id="picker">
+  <div class="picker-card">
+    <h2>Выбор порта лидара</h2>
+    <div class="hint">У вас может быть несколько последовательных портов с другими устройствами.
+      Лидар Neato обычно виден как USB-UART (CP210x, FTDI, CH340) на <b>/dev/ttyUSB*</b>.</div>
+
+    <div class="row" style="margin-top:12px">
+      <button class="sm" onclick="loadPorts()">↻ Обновить</button>
+      <button class="sm" onclick="probeSelected()">⚡ Проверить порт</button>
+      <span class="spacer"></span>
+      <label>baud</label>
+      <select id="pk-baud">
+        <option value="115200" selected>115200</option>
+        <option value="230400">230400</option>
+        <option value="57600">57600</option>
+        <option value="9600">9600</option>
+      </select>
+    </div>
+
+    <div class="plist" id="plist"><div class="muted">загружаю список портов…</div></div>
+
+    <div id="pk-probe" class="hint"></div>
+
+    <div class="row" style="margin-top:14px">
+      <input id="pk-port" placeholder="/dev/ttyUSB1" style="flex:1;min-width:160px">
+      <button class="primary" id="pk-connect" onclick="doConnect()">Подключиться</button>
+      <button class="ghost" onclick="closePicker()">Позже</button>
+    </div>
+    <div class="hint" style="margin-top:10px">
+      Нет доступа к порту — добавьте пользователя в группу <code>dialout</code>:
+      <code>sudo usermod -aG dialout $USER</code> и перелогиньтесь.
+      Если порт занят другой программой, её нужно закрыть.
+    </div>
+  </div>
+</div>
+
+<main id="app" style="display:none">
+  <div class="wrap">
+
+    <!-- ================= визуализация ================= -->
+    <div class="col">
+      <div class="card chart-card">
+        <div class="chart-head">
+          <select id="sel-view" title="вид">
+            <option value="polar" selected>Полярный</option>
+            <option value="linear">Угол → дистанция</option>
+          </select>
+          <select id="sel-palette" title="раскраска">
+            <option value="dist" selected>По дистанции</option>
+            <option value="strength">По сигналу</option>
+            <option value="mono">Моно</option>
+          </select>
+          <span class="pill" id="range-lbl">4.0 м</span>
+          <input type="range" id="rng-range" min="1" max="8" step="0.5" value="4"
+                 style="width:110px" title="дальность">
+          <span class="pill" id="trail-lbl">след 40%</span>
+          <input type="range" id="rng-trail" min="0" max="95" step="5" value="40"
+                 style="width:90px" title="послесвечение">
+          <span class="spacer"></span>
+          <button class="sm" id="btn-pause" onclick="togglePause()">⏸ Пауза</button>
+          <button class="sm" onclick="snapshot()">📷 Снимок</button>
+        </div>
+        <div class="canvas-box">
+          <canvas id="view"></canvas>
+          <div class="overlay" id="ovl" style="display:none"><div class="box" id="ovl-text"></div></div>
+        </div>
+        <div class="warnbox" id="warn" style="display:none"></div>
+        <div class="row tight">
+          <span class="muted">точек:</span><span class="mono" id="lbl-points">—</span>
+          <span class="muted">·</span>
+          <span class="muted">оборот:</span><span class="mono" id="lbl-sweep">—</span>
+          <span class="muted">·</span>
+          <span class="muted">сканов/с:</span><span class="mono" id="lbl-scanhz">—</span>
+          <span class="spacer"></span>
+          <span class="muted" id="lbl-upd">—</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Телеметрия</h2>
+        <div class="tiles">
+          <div class="tile" id="t-rpm"><div class="k">обороты</div><div class="v">— <small>rpm</small></div></div>
+          <div class="tile" id="t-pps"><div class="k">пакетов/с</div><div class="v">—</div></div>
+          <div class="tile" id="t-filled"><div class="k">лучей в обороте</div><div class="v">—</div></div>
+          <div class="tile" id="t-crc"><div class="k">ошибки CRC</div><div class="v">—</div></div>
+          <div class="tile" id="t-min"><div class="k">мин. дистанция</div><div class="v">— <small>м</small></div></div>
+          <div class="tile" id="t-max"><div class="k">макс. дистанция</div><div class="v">— <small>м</small></div></div>
+          <div class="tile" id="t-scans"><div class="k">сканов</div><div class="v">—</div></div>
+          <div class="tile" id="t-bytes"><div class="k">прочитано</div><div class="v">— <small>КБ</small></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= управление ================= -->
+    <div class="col">
+      <div class="card">
+        <h2>Мотор и питание</h2>
+        <div class="row tight">
+          <label>режим</label>
+          <select id="sel-motor" onchange="saveConfig({motor_mode:this.value})">
+            <option value="none">none — мотор не управляется хостом</option>
+            <option value="rts">rts — питание мотора на RTS</option>
+            <option value="dtr">dtr — питание мотора на DTR</option>
+            <option value="both">rts+dtr</option>
+          </select>
+          <button class="sm primary" onclick="setMotor(true)">Вкл</button>
+          <button class="sm danger" onclick="setMotor(false)">Выкл</button>
+        </div>
+        <div class="row tight" style="margin-top:8px">
+          <label>целевые обороты</label>
+          <input id="inp-target" type="number" min="0" max="400" step="10" value="300"
+                 style="width:90px" onchange="saveConfig({target_rpm:+this.value})">
+          <span class="muted">об/мин (справочно; мотор XV-11 без обратной связи)</span>
+        </div>
+        <div class="kv" style="margin-top:8px"><span>линии</span><span class="mono" id="kv-lines">—</span></div>
+        <div class="kv"><span>ошибка связи</span><span class="mono" id="kv-err">—</span></div>
+        <div class="warnbox" style="margin-top:8px">
+          В XV-11 мотор — отдельный 2-контактный разъём, которым управляет хост.
+          Через обычный USB-UART мотора нет: если адаптер не включает питание мотора
+          линией RTS/DTR, лидар нужно питать от отдельного источника. Пока мотор не
+          вращается, прошивка LDS молчит — «нет данных» это нормально.
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Консоль LDS (отладка и калибровка)</h2>
+        <div class="row tight">
+          <button class="sm" onclick="consoleCmd('GetVersion')">Версия</button>
+          <button class="sm" onclick="consoleCmd('Help')">Help</button>
+          <button class="sm" onclick="consoleCmd('RPS')">RPS</button>
+          <button class="sm" onclick="consoleCmd('Timing')">Timing</button>
+          <button class="sm" onclick="consoleCmd('TestEncoder')">Энкодер</button>
+          <button class="sm" onclick="consoleCmd('GetCal')">Калибровка</button>
+        </div>
+        <div class="row tight" style="margin-top:8px">
+          <input id="inp-console" placeholder="команда LDS, напр. GetVersion" style="flex:1"
+                 onkeydown="if(event.key==='Enter')consoleCmd()">
+          <button class="sm primary" onclick="consoleCmd()">Выполнить</button>
+        </div>
+        <div class="row tight" style="margin-top:6px">
+          <input id="inp-hex" placeholder="hex, напр. A0 00" style="flex:1">
+          <button class="sm" onclick="rawHex()">Отправить байты</button>
+        </div>
+        <pre id="pre-console" style="margin-top:8px">—</pre>
+        <div class="warnbox" style="margin-top:8px">
+          Вход в консоль по ESC останавливает поток данных. После выхода поток обычно
+          возобновляется сам; если данные не вернулись — нажмите «Переподключить» или
+          передёрните питание лидара. На части прошивок LDS консоль недоступна:
+          тогда придёт понятное сообщение, а поток на пару секунд сбьётся и
+          восстановится сам (команды не отправляются).
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Отображение</h2>
+        <div class="grid2">
+          <div>
+            <div class="row tight" style="justify-content:space-between">
+              <label>поворот, °</label>
+              <button class="sm ghost" title="сбросить смещение в 0"
+                      onclick="resetOffset()">0°</button>
+            </div>
+            <input type="range" id="rng-offset" min="-180" max="180" step="1" value="0">
+            <div class="muted mono" id="lbl-offset">0°</div>
+          </div>
+          <div>
+            <label>размер точек</label>
+            <input type="range" id="rng-dot" min="1" max="6" step="0.5" value="2.5">
+            <div class="muted mono" id="lbl-dot">2.5 px</div>
+          </div>
+        </div>
+        <div class="row tight" style="margin-top:8px">
+          <label><input type="checkbox" id="ck-invert"> зеркалить</label>
+          <label><input type="checkbox" id="ck-grid" checked> сетка</label>
+          <label><input type="checkbox" id="ck-weak" checked> слабый сигнал</label>
+          <label title="зелёный радиус текущего луча"><input type="checkbox" id="ck-sweep" checked> луч</label>
+        </div>
+        <div class="row tight" style="margin-top:8px">
+          <label>скорость луча</label>
+          <select id="sel-sweeprate" title="для теста: луч идёт медленнее, чем реальное вращение">
+            <option value="0" selected>как есть (реальная скорость)</option>
+            <option value="400">400 °/с — медленно</option>
+            <option value="200">200 °/с</option>
+            <option value="100">100 °/с</option>
+            <option value="50">50 °/с — очень медленно</option>
+            <option value="25">25 °/с — почти статично</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Запись и файлы</h2>
+        <div class="row tight">
+          <input id="inp-rec" placeholder="имя файла (необязательно)" style="flex:1">
+          <button class="sm primary" id="btn-rec" onclick="toggleRecord()">● Запись</button>
+          <button class="sm" onclick="loadRecords()">↻</button>
+        </div>
+        <div class="muted mono" id="lbl-rec" style="margin-top:6px">запись не идёт</div>
+        <div class="scrolly" style="margin-top:6px">
+          <table><thead><tr><th>файл</th><th>размер</th><th></th></tr></thead>
+          <tbody id="tb-records"></tbody></table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Журнал операций</h2>
+        <div class="scrolly">
+          <table><thead><tr><th>время</th><th>действие</th><th>результат</th></tr></thead>
+          <tbody id="tb-audit"></tbody></table>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* ============================================================ состояние */
+const st = {
+  live:null, scan:null, stats:null, connected:false, paused:false, dirty:true,
+  view:'polar', palette:'dist', range:4.0, trail:0.4, offset:0, invert:false,
+  dot:2.5, grid:true, weak:true, fps:0, lastFrame:0, lastScanSeq:-1,
+  sweepOn:true, sweepRate:0, sweepShown:0,      // луч: вкл и скорость, °/с (0 = как есть)
+  settings:{}, motorMode:'none', supervisorOk:true, state:'disconnected',
+  lastDataAt:0, drewOnce:false,
+};
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const fmt = (v, d=1) => (v === null || v === undefined || isNaN(v)) ? '—' : (+v).toFixed(d);
+
+/* ============================================================ утилиты UI */
+function toast(msg, kind=''){
+  const el = document.createElement('div');
+  el.className = kind; el.textContent = msg;
+  $('toast').appendChild(el);
+  setTimeout(()=>{ el.style.opacity='0'; setTimeout(()=>el.remove(), 400); }, 4200);
+}
+async function jget(u){
+  const r = await fetch(u, {cache:'no-store'});
+  const t = await r.text();
+  try { return JSON.parse(t); } catch(e){ return {ok:false, detail:t.slice(0,300)}; }
+}
+async function jpost(u, body){
+  const r = await fetch(u, {method:'POST', headers:{'Content-Type':'application/json'},
+                            body: JSON.stringify(body||{})});
+  const t = await r.text();
+  let d; try { d = JSON.parse(t); } catch(e){ d = {ok:false, detail:t.slice(0,300)}; }
+  if (!r.ok && !d.detail) d.detail = 'HTTP ' + r.status;
+  return d;
+}
+
+/* ============================================================ выбор порта */
+let ports = [], selected = '';
+
+function openPicker(){ $('picker').classList.remove('hidden'); loadPorts(); }
+function closePicker(){
+  $('picker').classList.add('hidden');
+  $('app').style.display = '';
+  setTimeout(resize, 60);
+}
+
+async function loadPorts(){
+  const box = $('plist');
+  box.innerHTML = '<div class="muted">загружаю список портов…</div>';
+  let d;
+  try { d = await jget('/api/ports'); }
+  catch(e){ box.innerHTML = '<div class="hint" style="color:#f8b4b4">супервизор недоступен</div>'; return; }
+  if (!d.ports){
+    box.innerHTML = '<div class="hint" style="color:#f8b4b4">' +
+                    esc(d.detail || 'супервизор недоступен') + '</div>';
+    return;
+  }
+  ports = d.ports || [];
+  if (!selected) selected = d.suggested || (ports[0] && ports[0].device) || '';
+  if (!ports.length){
+    box.innerHTML = '<div class="hint">Портов не найдено. Проверьте, что переходник подключён ' +
+                    '(dmesg | grep ttyUSB), и нажмите «Обновить».</div>';
+    return;
+  }
+  box.innerHTML = ports.map(p => {
+    const sel = p.device === selected ? ' sel' : '';
+    const tags = [];
+    if (p.vid) tags.push(`<span class="tag">${p.vid}:${p.pid}</span>`);
+    if (p.vendor_name) tags.push(`<span class="tag">${esc(p.vendor_name)}</span>`);
+    tags.push(p.exists
+      ? `<span class="tag ${p.readable?'ok':'bad'}">${p.readable?'доступен':'нет прав'}</span>`
+      : `<span class="tag bad">нет узла /dev</span>`);
+    const desc = [p.description, p.by_id, p.usb_path ? 'USB ' + p.usb_path : '']
+                   .filter(Boolean).join(' · ');
+    return `<div class="pitem${sel}" data-dev="${esc(p.device)}" onclick="pick(this.dataset.dev)">
+      <div style="flex:1;min-width:0">
+        <div class="dev">${esc(p.device)}</div>
+        <div class="meta">${esc(desc || 'без описания')}</div>
+      </div>
+      <div class="row tight">${tags.join('')}</div></div>`;
+  }).join('');
+  if (!$('pk-port').value) $('pk-port').value = selected;
+  const bad = ports.filter(p => !p.exists || !p.readable);
+  if (bad.length === ports.length && ports.length){
+    $('pk-probe').innerHTML = '<span style="color:#ffd89b">Ни один порт не открывается ' +
+      'в этой среде (нет узлов /dev или нет прав). Сервер запущен в контейнере/песочнице? ' +
+      'Смотрите README → «Диагностика».</span>';
+  }
+}
+
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function pick(dev){
+  selected = dev;
+  $('pk-port').value = dev;
+  document.querySelectorAll('.pitem').forEach(el => el.classList.remove('sel'));
+  [...document.querySelectorAll('.pitem')].forEach(el => {
+    if (el.querySelector('.dev').textContent === dev) el.classList.add('sel');
+  });
+}
+
+async function probeSelected(){
+  const dev = $('pk-port').value.trim() || selected;
+  if (!dev) { toast('выберите порт', 'err'); return; }
+  const baud = +$('pk-baud').value;
+  $('pk-probe').textContent = 'проверяю ' + dev + ' …';
+  const r = await jpost('/api/probe', {device:dev, baud, seconds:1.5});
+  const kind = r.verdict === 'xv11' ? 'ok' : (r.verdict ? 'warn' : '');
+  $('pk-probe').innerHTML = r.ok
+    ? `<span style="color:${r.verdict==='xv11'?'#bdf5dc':'#ffd89b'}">${esc(r.detail)}</span><br>` +
+      `байт: ${r.bytes}, пакетов XV11: ${r.packets}, ошибок CRC: ${r.crc_errors}` +
+      (r.ascii ? `<br><code style="color:#8b93a3">${esc(r.ascii.slice(0,200))}</code>` : '')
+    : `<span style="color:#f8b4b4">${esc(r.detail||'ошибка')}</span>`;
+  if (r.verdict === 'xv11') pick(dev);
+}
+
+async function doConnect(){
+  const dev = $('pk-port').value.trim() || selected;
+  const baud = +$('pk-baud').value;
+  if (!dev) { toast('укажите порт', 'err'); return; }
+  const btn = $('pk-connect');
+  btn.disabled = true; btn.textContent = 'Подключаюсь…';
+  const r = await jpost('/api/connect', {port:dev, baud});
+  btn.disabled = false; btn.textContent = 'Подключиться';
+  if (r.ok){
+    st.connected = true;
+    $('pill-port').textContent = 'порт: ' + dev;
+    closePicker(); $('app').style.display = '';
+    setTimeout(resize, 60);
+    toast('подключено: ' + dev, 'ok');
+  } else {
+    toast('не удалось: ' + (r.detail || 'ошибка'), 'err');
+    $('pk-probe').innerHTML = `<span style="color:#f8b4b4">${esc(r.detail||'')}</span>`;
+  }
+}
+
+async function reconnect(){
+  const dev = st.stats && st.stats.port || $('pk-port').value.trim();
+  if (!dev) { openPicker(); return; }
+  await jpost('/api/disconnect', {});
+  const r = await jpost('/api/connect', {port:dev, baud:st.settings.baud || 115200});
+  if (r.ok) toast('переподключено: ' + dev, 'ok');
+  else { toast('ошибка: ' + (r.detail||''), 'err'); openPicker(); }
+}
+
+/* ============================================================ мотор/консоль */
+async function setMotor(on){
+  const r = await jpost('/api/motor', {on, mode:$('sel-motor').value});
+  if (r.ok) toast(r.detail || 'ok', on ? 'ok' : '');
+  else toast('мотор: ' + (r.detail||'ошибка'), 'err');
+}
+async function saveConfig(patch){
+  const r = await jpost('/api/config', patch);
+  if (!r.ok) toast('настройки: ' + (r.detail||'ошибка'), 'err');
+}
+async function consoleCmd(cmd){
+  cmd = (cmd || $('inp-console').value || '').trim();
+  if (!cmd) return;
+  $('pre-console').textContent = '> ' + cmd + '\n… (лидар в консоли, поток приостановлен)';
+  const r = await jpost('/api/console', {command:cmd, timeout:1.5});
+  $('pre-console').textContent = '> ' + cmd + '\n' + (r.reply || r.detail || 'нет ответа');
+  if (!r.ok) toast('консоль: ' + (r.detail||'нет ответа'), 'err');
+  loadAudit();
+}
+async function rawHex(){
+  const hex = $('inp-hex').value.trim();
+  if (!hex) return;
+  const r = await jpost('/api/raw', {hex});
+  $('pre-console').textContent = '> hex ' + hex + '\nотправлено: ' + (r.sent || r.detail || '');
+}
+
+/* ============================================================ запись */
+let recording = false;
+async function toggleRecord(){
+  if (!recording){
+    const r = await jpost('/api/record/start', {name:$('inp-rec').value.trim()});
+    if (r.ok){ recording = true; $('btn-rec').textContent = '■ Стоп'; $('btn-rec').classList.add('danger');
+               toast('запись: ' + (r.file||'').split('/').pop(), 'ok'); loadRecords(); }
+    else toast(r.detail || 'не удалось начать запись', 'err');
+  } else {
+    const r = await jpost('/api/record/stop', {});
+    recording = false; $('btn-rec').textContent = '● Запись'; $('btn-rec').classList.remove('danger');
+    if (r.ok){ toast(`записано ${r.rows} строк / ${r.scans} сканов`, 'ok'); loadRecords(); }
+  }
+}
+async function loadRecords(){
+  const d = await jget('/api/records');
+  $('tb-records').innerHTML = (d.items||[]).map(f => {
+    const dir = f.dir === 'shots' ? 'shots' : 'data';
+    return `<tr><td><a href="/api/download?name=${encodeURIComponent(f.name)}&dir=${dir}">${esc(f.name)}</a></td>
+      <td class="mono">${(f.size/1024).toFixed(0)} КБ</td><td class="muted">${esc(f.mtime)}</td></tr>`;
+  }).join('') || '<tr><td colspan="3" class="muted">файлов пока нет</td></tr>';
+  const s = await jget('/api/record/status');
+  recording = !!s.recording;
+  $('btn-rec').textContent = recording ? '■ Стоп' : '● Запись';
+  $('btn-rec').classList.toggle('danger', recording);
+  $('lbl-rec').textContent = recording
+    ? `пишется: ${(s.file||'').split('/').pop()} · ${s.rows} строк · ${s.seconds} с`
+    : 'запись не идёт';
+}
+
+/* ============================================================ снимок */
+async function snapshot(){
+  if (!st.drewOnce) { toast('нечего сохранять', 'err'); return; }
+  const name = 'shot_' + new Date().toISOString().replace(/[-:T]/g,'').slice(0,15);
+  const r = await jpost('/api/snapshot', {image: cv.toDataURL('image/png'), name});
+  if (r.ok){
+    toast('снимок: ' + r.name, 'ok');
+    const a = document.createElement('a');
+    a.href = '/api/download?name=' + encodeURIComponent(r.name) + '&dir=shots';
+    a.download = r.name; document.body.appendChild(a); a.click(); a.remove();
+    loadRecords();
+  } else toast('снимок: ' + (r.detail||'ошибка'), 'err');
+}
+
+/* ============================================================ журнал */
+async function loadAudit(){
+  const d = await jget('/api/audit?n=25');
+  $('tb-audit').innerHTML = (d.items||[]).reverse().map(r => {
+    const ok = r.ok === true ? '✅' : r.ok === false ? '❌' : '•';
+    return `<tr><td class="mono">${(r.ts||'').slice(11)}</td>
+      <td>${esc(r.kind||'')} / ${esc(r.action||'')}</td><td>${ok}</td></tr>`;
+  }).join('') || '<tr><td colspan="3" class="muted">пусто</td></tr>';
+}
+
+/* ============================================================ SSE */
+function connectStream(){
+  const es = new EventSource('/api/stream');
+  es.onmessage = ev => {
+    let d; try { d = JSON.parse(ev.data); } catch(e){ return; }
+    st.supervisorOk = true;
+    if (d.hello) { if (d.live) applyLive(d.live); return; }
+    applyLive(d);
+  };
+  es.onerror = () => {
+    st.supervisorOk = false;
+    $('ovl').style.display = '';
+    $('ovl-text').innerHTML = 'нет связи с сервером визуализации…';
+    setTimeout(()=>{ if (!st.supervisorOk) connectStream(); }, 2500);
+  };
+}
+
+function applyLive(d){
+  if (!d) return;
+  st.connected = !!d.connected;
+  if (d.stats) st.stats = d.stats;
+  if (d.settings) { st.settings = d.settings; syncSettingsUi(); }
+  if (d.scan && d.connected){
+    st.scan = d.scan;
+    st.lastDataAt = performance.now();
+    if (d.scan.seq !== st.lastScanSeq){ st.lastScanSeq = d.scan.seq; st.dirty = true; }
+    st.dirty = true;
+  }
+  st.state = (d.stats && d.stats.state) || (d.connected ? 'silent' : 'disconnected');
+}
+
+/* ============================================================ canvas */
+const cv = $('view');
+const ctx = cv.getContext('2d');
+const trailCv = document.createElement('canvas');
+const trailCtx = trailCv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+
+function resize(){
+  const box = cv.parentElement;
+  const w = Math.max(200, box.clientWidth), h = Math.max(180, box.clientHeight);
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = Math.round(w * DPR); H = Math.round(h * DPR);
+  cv.width = W; cv.height = H;
+  trailCv.width = W; trailCv.height = H;
+  trailCtx.clearRect(0, 0, W, H);
+  st.dirty = true;
+}
+window.addEventListener('resize', () => { clearTimeout(window.__rs); window.__rs = setTimeout(resize, 120); });
+
+function ang2xy(ang, r, cx, cy){
+  const a = (ang - 90) * Math.PI / 180;
+  return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+}
+
+function colorFor(dmm, strength, maxRangeMm){
+  if (st.palette === 'mono') return '#3ddc97';
+  if (st.palette === 'strength'){
+    const t = clamp((strength || 0) / 1600, 0, 1);
+    return `hsl(52, 92%, ${22 + 55 * t}%)`;
+  }
+  const t = clamp(dmm / maxRangeMm, 0, 1);
+  return `hsl(${(t * 205).toFixed(0)}, 88%, 58%)`;
+}
+
+function linearBox(){
+  const padL = 42 * DPR, padR = 14 * DPR, padT = 20 * DPR, padB = 34 * DPR;
+  return {padL, padR, padT, padB, iw: W - padL - padR, ih: H - padT - padB};
+}
+
+function drawLinearGrid(g, maxRangeMm){
+  const {padL, padT, iw, ih} = linearBox();
+  g.fillStyle = '#0b0d11';
+  g.fillRect(0, 0, W, H);
+  if (!st.grid) return;
+  g.strokeStyle = 'rgba(120,140,170,.16)';
+  g.lineWidth = 1 * DPR;
+  g.font = `${11 * DPR}px ui-monospace,monospace`;
+  g.fillStyle = 'rgba(160,175,195,.55)';
+  for (let k = 0; k <= 4; k += 1){
+    const y = padT + ih - ih * k / 4;
+    g.beginPath(); g.moveTo(padL, y); g.lineTo(padL + iw, y); g.stroke();
+    g.fillText(((maxRangeMm / 1000) * k / 4).toFixed(1) + ' м', 4 * DPR, y + 4 * DPR);
+  }
+  for (let a = 0; a <= 360; a += 30){
+    const x = padL + iw * a / 360;
+    g.beginPath(); g.moveTo(x, padT); g.lineTo(x, padT + ih); g.stroke();
+    g.fillText(a + '°', x - 8 * DPR, padT + ih + 15 * DPR);
+  }
+  g.strokeStyle = 'rgba(120,140,170,.45)';
+  g.strokeRect(padL, padT, iw, ih);
+}
+
+function drawScan(target, scan, maxRangeMm){
+  const d = scan.d || [], q = scan.q || [], f = scan.f || [];
+  const n = Math.min(360, d.length);
+  const off = st.offset, inv = st.invert;
+  if (st.view === 'linear'){
+    const {padL, padT, iw, ih} = linearBox();
+    let prev = null;
+    for (let i = 0; i <= 360; i += 1){
+      const a = ((i + off) % 360 + 360) % 360;
+      const a2 = inv ? (360 - a) % 360 : a;
+      const x = padL + (a2 / 360) * iw;
+      if (i === 360) break;
+      const dist = d[i];
+      const inval = (f[i] & 1) || !(dist > 0);
+      if (inval || (f[i] & 2 && !st.weak)){ prev = null; continue; }
+      const y = padT + ih - clamp(dist / maxRangeMm, 0, 1) * ih;
+      target.fillStyle = colorFor(dist, q[i], maxRangeMm);
+      target.beginPath(); target.arc(x, y, st.dot * DPR * .8, 0, 6.283); target.fill();
+      if (prev){
+        target.strokeStyle = 'rgba(120,180,255,.25)'; target.lineWidth = 1 * DPR;
+        target.beginPath(); target.moveTo(prev[0], prev[1]); target.lineTo(x, y); target.stroke();
+      }
+      prev = [x, y];
+    }
+    return;
+  }
+  const cx = W / 2, cy = H / 2;
+  const R = Math.min(W, H) / 2 - 16 * DPR;
+  for (let i = 0; i < n; i += 1){
+    const dist = d[i];
+    if (!(dist > 0)) continue;
+    const weak = (f[i] & 2) && !st.weak;
+    if (weak || (f[i] & 1)) continue;
+    const rr = clamp(dist / maxRangeMm, 0, 1) * R;
+    let a = ((i + off) % 360 + 360) % 360;
+    if (inv) a = (360 - a) % 360;
+    const [x, y] = ang2xy(a, rr, cx, cy);
+    target.fillStyle = colorFor(dist, q[i], maxRangeMm);
+    if (f[i] & 2) target.globalAlpha = .45;
+    target.beginPath(); target.arc(x, y, st.dot * DPR, 0, 6.283); target.fill();
+    target.globalAlpha = 1;
+  }
+}
+
+function drawBackground(g, cx, cy, R, maxRangeMm){
+  g.fillStyle = '#0b0d11';
+  g.fillRect(0, 0, W, H);
+  if (!st.grid) return;
+  const steps = 4;
+  g.strokeStyle = 'rgba(120,140,170,.16)';
+  g.lineWidth = 1 * DPR;
+  g.font = `${11 * DPR}px ui-monospace,monospace`;
+  g.fillStyle = 'rgba(160,175,195,.55)';
+  for (let k = 1; k <= steps; k += 1){
+    const r = R * k / steps;
+    g.beginPath(); g.arc(cx, cy, r, 0, 6.283); g.stroke();
+    const m = (maxRangeMm / 1000) * k / steps;
+    g.fillText(m.toFixed(1) + ' м', cx + 4 * DPR, cy - r + 12 * DPR);
+  }
+  for (let a = 0; a < 360; a += 30){
+    const [x, y] = ang2xy(a, R, cx, cy);
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(x, y); g.stroke();
+    if (a % 90 === 0){
+      const [lx, ly] = ang2xy(a, R + 11 * DPR, cx, cy);
+      const tx = clamp(lx - 10 * DPR, 2 * DPR, W - 26 * DPR);
+      const ty = clamp(ly + 4 * DPR, 12 * DPR, H - 14 * DPR);
+      g.fillText(a + '°', tx, ty);
+    }
+  }
+  g.beginPath(); g.arc(cx, cy, 3 * DPR, 0, 6.283); g.fillStyle = 'rgba(160,175,195,.5)'; g.fill();
+}
+
+function drawFrame(ts){
+  requestAnimationFrame(drawFrame);
+  const dt = st.lastFrame ? Math.min(0.2, (ts - st.lastFrame) / 1000) : 0.016;
+  st.lastFrame = ts;
+  // луч с заданной скоростью двигается между кадрами — для этого рисуем
+  // каждый кадр, даже если новых данных ещё нет
+  const animating = !st.paused && st.sweepOn && st.sweepRate > 0;
+  if (st.paused || (!st.dirty && !animating)) { updateOverlay(); return; }
+  st.dirty = false;
+  if (animating) st.sweepShown = (st.sweepShown + st.sweepRate * dt) % 360;
+  st.fps = st.fps ? st.fps * 0.9 + (1 / Math.max(dt, 0.001)) * 0.1 : 1 / Math.max(dt, 0.001);
+
+  const maxRangeMm = st.range * 1000;
+  const cx = W / 2, cy = H / 2;
+  const R = Math.min(W, H) / 2 - 16 * DPR;
+
+  if (st.view === 'polar') drawBackground(ctx, cx, cy, R, maxRangeMm);
+  else drawLinearGrid(ctx, maxRangeMm);
+
+  if (st.scan){
+    if (st.view === 'polar'){
+      if (st.trail <= 0.03){
+        trailCtx.clearRect(0, 0, W, H);
+      } else {
+        trailCtx.globalCompositeOperation = 'destination-out';
+        trailCtx.fillStyle = `rgba(0,0,0,${clamp(dt * (1 - st.trail) * 3, 0.008, 0.6)})`;
+        trailCtx.fillRect(0, 0, W, H);
+        trailCtx.globalCompositeOperation = 'source-over';
+      }
+      drawScan(trailCtx, st.scan, maxRangeMm);
+      ctx.drawImage(trailCv, 0, 0);
+    } else {
+      drawScan(ctx, st.scan, maxRangeMm);
+    }
+    // луч текущего положения (можно выключить чекбоксом и замедлить для теста)
+    if (st.sweepOn && st.view === 'polar'){
+      const raw = st.sweepRate > 0 ? st.sweepShown : st.scan.sweep;
+      if (raw >= 0){
+        let a = ((raw + st.offset) % 360 + 360) % 360;
+        if (st.invert) a = (360 - a) % 360;
+        const [x, y] = ang2xy(a, R, cx, cy);
+        ctx.strokeStyle = 'rgba(61,220,151,.55)'; ctx.lineWidth = 1.5 * DPR;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke();
+      }
+    }
+    // подпись
+    const s = st.stats || {};
+    ctx.font = `${11 * DPR}px ui-monospace,monospace`;
+    ctx.fillStyle = 'rgba(170,185,205,.8)';
+    const caption = `rpm ${s.rpm ?? '—'} · ${(st.scan.filled||0)}/360 · ` +
+                    `${st.range.toFixed(1)} м · ${new Date().toLocaleTimeString()}`;
+    if (st.view === 'polar') ctx.fillText(caption, 10 * DPR, H - 10 * DPR);
+    else ctx.fillText(caption, 10 * DPR, 14 * DPR);
+  }
+  st.drewOnce = true;
+  updateFps();
+}
+
+let _fpsTick = 0;
+function updateFps(){
+  if (performance.now() - _fpsTick < 500) return;
+  _fpsTick = performance.now();
+  $('pill-fps').textContent = 'fps: ' + st.fps.toFixed(0);
+}
+
+function updateOverlay(){
+  const state = st.state;
+  const silentFor = (performance.now() - st.lastDataAt) / 1000;
+  const ovl = $('ovl'), txt = $('ovl-text');
+  if (!st.connected){
+    ovl.style.display = '';
+    txt.innerHTML = 'Лидар не подключён.<br><button class="sm primary" onclick="openPicker()">Выбрать порт</button>';
+    return;
+  }
+  if (state === 'streaming' || (st.scan && silentFor < 1.5)){
+    ovl.style.display = 'none';
+    return;
+  }
+  ovl.style.display = '';
+  txt.innerHTML = state === 'silent'
+    ? '<b>Пакетов нет.</b><br>Лидар не вращается (нет питания мотора), либо это не тот порт / не тот baud.<br>' +
+      'Проверьте питание мотора и нажмите «Проверить порт» в выборе порта.'
+    : '<b>Поток прервался.</b><br>Возможно, лидар остался в консоли LDS — ' +
+      'нажмите «Переподключить» в шапке или передёрните питание.';
+}
+
+/* ============================================================ телеметрия UI */
+function updateTiles(){
+  const s = st.stats;
+  const set = (id, html, cls='') => {
+    const el = $(id); el.querySelector('.v').innerHTML = html;
+    el.className = 'tile ' + cls;
+  };
+  if (!s || !st.connected){
+    set('t-rpm', '— <small>rpm</small>'); set('t-pps', '—'); set('t-filled','—');
+    set('t-crc','—'); set('t-min','— <small>м</small>'); set('t-max','— <small>м</small>');
+    set('t-scans','—'); set('t-bytes','— <small>КБ</small>');
+    $('pill-port').textContent = 'порт: —';
+    $('pill-state').textContent = 'состояние: не подключён';
+    $('pill-state').className = 'pill err';
+    $('dot').className = 'dot';
+    $('pill-rpm').textContent = 'rpm: —'; $('pill-pps').textContent = 'пакетов/с: —';
+    $('pill-crc').textContent = 'crc: —';
+    $('kv-lines').textContent = '—'; $('kv-err').textContent = '—';
+    $('warn').style.display = 'none';
+    return;
+  }
+  const rpmCls = s.rpm >= 180 && s.rpm <= 349 ? 'ok' : (s.rpm > 0 ? 'warn' : 'bad');
+  set('t-rpm', `${fmt(s.rpm,0)} <small>rpm</small>`, rpmCls);
+  set('t-pps', fmt(s.packets_per_sec, 0), s.packets_per_sec > 20 ? 'ok' : 'warn');
+  set('t-filled', `${s.filled ?? 0}<small>/360</small>`, (s.filled||0) > 300 ? 'ok' : '');
+  set('t-crc', `${s.crc_errors ?? 0}<small> ${fmt(s.crc_rate,1)}%</small>`,
+      (s.crc_rate || 0) > 1 ? 'warn' : '');
+  set('t-min', s.min_mm ? `${fmt(s.min_mm/1000,2)} <small>м</small>` : '— <small>м</small>');
+  set('t-max', s.max_mm ? `${fmt(s.max_mm/1000,2)} <small>м</small>` : '— <small>м</small>');
+  set('t-scans', fmt(s.scans, 0));
+  set('t-bytes', `${fmt((s.bytes||0)/1024, 0)} <small>КБ</small>`);
+
+  const stateMap = {streaming:['поток','ok'], stalled:['замирание','warn'],
+                    silent:['тишина (мотор?)','warn'], disconnected:['не подключён','err']};
+  const [label, cls] = stateMap[s.state] || ['—', ''];
+  $('pill-state').textContent = 'состояние: ' + label;
+  $('pill-state').className = 'pill ' + cls;
+  $('dot').className = 'dot ' + (s.state === 'streaming' ? 'on' :
+                                 (s.state === 'silent' || s.state === 'stalled' ? 'warn' : ''));
+  $('pill-port').textContent = 'порт: ' + (s.port || '—');
+  $('pill-rpm').textContent = 'rpm: ' + fmt(s.rpm, 0) +
+      (s.target_rpm ? ' / ' + fmt(s.target_rpm, 0) : '');
+  $('pill-pps').textContent = 'пакетов/с: ' + fmt(s.packets_per_sec, 0);
+  $('pill-crc').textContent = 'crc: ' + (s.crc_errors ?? 0) + ' (' + fmt(s.crc_rate,1) + '%)';
+  $('pill-crc').className = 'pill ' + ((s.crc_rate || 0) > 1 ? 'warn' : '');
+  const lines = s.lines || {};
+  $('kv-lines').textContent = 'rts=' + (lines.rts ? '1' : '0') + ' dtr=' + (lines.dtr ? '1' : '0') +
+      (s.motor_mode && s.motor_mode !== 'none' ? ' (' + s.motor_mode + ')' : '');
+  $('kv-err').textContent = s.error || '—';
+  const warn = $('warn');
+  if (s.warning){ warn.style.display = ''; warn.textContent = '⚠ ' + s.warning; }
+  else warn.style.display = 'none';
+  $('lbl-points').textContent = (s.valid_points ?? 0) + ' / 360';
+  $('lbl-sweep').textContent = st.scan && st.scan.sweep >= 0 ? (st.scan.sweep + '°') : '—';
+  $('lbl-scanhz').textContent = fmt(s.scan_hz, 1);
+  $('lbl-upd').textContent = 'обновлено ' + new Date().toLocaleTimeString();
+}
+
+/* ============================================================ настройки UI */
+function syncSettingsUi(){
+  const s = st.settings || {};
+  if (s.motor_mode && document.activeElement !== $('sel-motor')) $('sel-motor').value = s.motor_mode;
+  if (s.target_rpm !== undefined && document.activeElement !== $('inp-target'))
+    $('inp-target').value = s.target_rpm;
+  if (s.angle_offset_deg !== undefined && !st._offsetTouched){
+    st.offset = +s.angle_offset_deg;
+    $('rng-offset').value = st.offset;
+    $('lbl-offset').textContent = st.offset + '°';
+  }
+}
+
+const LS = 'neato_lidar_ui_v1';
+function loadUiPrefs(){
+  try {
+    const p = JSON.parse(localStorage.getItem(LS) || '{}');
+    Object.assign(st, p);
+  } catch(e){}
+  $('sel-view').value = st.view;
+  $('sel-palette').value = st.palette;
+  $('rng-range').value = st.range;
+  $('rng-trail').value = Math.round(st.trail * 100);
+  $('rng-offset').value = st.offset;
+  $('rng-dot').value = st.dot;
+  $('ck-invert').checked = !!st.invert;
+  $('ck-grid').checked = !!st.grid;
+  $('ck-weak').checked = !!st.weak;
+  $('ck-sweep').checked = !!st.sweepOn;
+  $('sel-sweeprate').value = String(st.sweepRate || 0);
+  $('range-lbl').textContent = st.range.toFixed(1) + ' м';
+  $('trail-lbl').textContent = 'след ' + Math.round(st.trail * 100) + '%';
+  $('lbl-offset').textContent = st.offset + '°';
+  $('lbl-dot').textContent = st.dot + ' px';
+}
+function saveUiPrefs(){
+  try {
+    localStorage.setItem(LS, JSON.stringify({
+      view:st.view, palette:st.palette, range:st.range, trail:st.trail,
+      offset:st.offset, invert:st.invert, dot:st.dot, grid:st.grid, weak:st.weak,
+      sweepOn:st.sweepOn, sweepRate:st.sweepRate,
+    }));
+  } catch(e){}
+}
+
+$('sel-view').onchange = e => { st.view = e.target.value; st.dirty = true; trailCtx.clearRect(0,0,W,H); saveUiPrefs(); };
+$('sel-palette').onchange = e => { st.palette = e.target.value; st.dirty = true; trailCtx.clearRect(0,0,W,H); saveUiPrefs(); };
+$('rng-range').oninput = e => { st.range = +e.target.value;
+  $('range-lbl').textContent = st.range.toFixed(1) + ' м'; st.dirty = true; saveUiPrefs(); };
+$('rng-trail').oninput = e => { st.trail = +e.target.value / 100;
+  $('trail-lbl').textContent = 'след ' + e.target.value + '%'; st.dirty = true; saveUiPrefs(); };
+$('rng-dot').oninput = e => { st.dot = +e.target.value;
+  $('lbl-dot').textContent = st.dot + ' px'; trailCtx.clearRect(0,0,W,H); st.dirty = true; saveUiPrefs(); };
+$('ck-invert').onchange = e => { st.invert = e.target.checked; trailCtx.clearRect(0,0,W,H); st.dirty = true; saveUiPrefs(); };
+$('ck-grid').onchange = e => { st.grid = e.target.checked; st.dirty = true; saveUiPrefs(); };
+$('ck-weak').onchange = e => { st.weak = e.target.checked; st.dirty = true; saveUiPrefs(); };
+$('ck-sweep').onchange = e => { st.sweepOn = e.target.checked; st.dirty = true; saveUiPrefs(); };
+$('sel-sweeprate').onchange = e => {
+  st.sweepRate = +e.target.value;
+  if (st.sweepRate > 0) st.sweepShown = (st.scan && st.scan.sweep >= 0) ? st.scan.sweep : 0;
+  st.dirty = true; saveUiPrefs();
+};
+function resetOffset(){
+  st.offset = 0; st._offsetTouched = true;
+  $('rng-offset').value = 0; $('lbl-offset').textContent = '0°';
+  trailCtx.clearRect(0, 0, W, H); st.dirty = true; saveUiPrefs();
+  saveConfig({angle_offset_deg: 0});
+  toast('поворот сброшен в 0°');
+}
+
+$('rng-offset').oninput = e => {
+  st.offset = +e.target.value; st._offsetTouched = true;
+  $('lbl-offset').textContent = st.offset + '°';
+  trailCtx.clearRect(0,0,W,H); st.dirty = true; saveUiPrefs();
+  clearTimeout(window.__offT);
+  window.__offT = setTimeout(() => saveConfig({angle_offset_deg: st.offset}), 500);
+};
+
+function togglePause(){
+  st.paused = !st.paused;
+  $('btn-pause').textContent = st.paused ? '▶ Продолжить' : '⏸ Пауза';
+  $('btn-pause').classList.toggle('primary', st.paused);
+  if (!st.paused) st.dirty = true;
+}
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' && !['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName)){
+    e.preventDefault(); togglePause();
+  }
+});
+
+/* ============================================================ старт */
+async function boot(){
+  loadUiPrefs();
+  resize();
+  connectStream();
+  requestAnimationFrame(drawFrame);
+  setInterval(updateTiles, 250);
+  setInterval(updateOverlay, 500);
+  setInterval(loadAudit, 8000);
+  loadAudit();
+
+  (async () => {
+    const s = await jget('/api/status');
+    if (s.connected){
+      st.connected = true;
+      closePicker(); $('app').style.display = '';
+      setTimeout(resize, 60);
+      $('pill-port').textContent = 'порт: ' + (s.link ? s.link.port : '—');
+      if (s.settings) { st.settings = s.settings; syncSettingsUi(); }
+    } else {
+      $('app').style.display = '';
+      openPicker();
+    }
+    if (s.hub && s.hub.error) toast('супервизор: ' + s.hub.error, 'err');
+    loadRecords();
+  })();
+}
+boot();
+</script>
+</body>
+</html>
